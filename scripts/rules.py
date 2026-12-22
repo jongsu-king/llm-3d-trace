@@ -20,6 +20,8 @@ import json
 import os
 import re
 
+import redact
+
 TIERS = ("session", "direct", "env", "writer", "scripted", "genmesh", "style", "context", "warning")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -54,7 +56,7 @@ def load_markers(path=None):
 def finding(fid, tier, strength, title, evidence, caveat=""):
     assert tier in TIERS
     return {"id": fid, "tier": tier, "strength": int(strength), "title": title,
-            "evidence": [str(e) for e in evidence][:12], "caveat": caveat}
+            "evidence": [redact.scrub(str(e))[0] for e in evidence][:12], "caveat": caveat}
 
 
 def is_round(value, decimals=3):
@@ -71,6 +73,17 @@ def _short(names, limit=6):
 # --------------------------------------------------------------------------
 # shared detectors
 # --------------------------------------------------------------------------
+
+def hidden_secret_findings(facts, prefix):
+    """A warning for keys redact.py hid in scripts, notes, names or other text."""
+    entries = facts.get("hidden_secrets") or []
+    if not entries:
+        return []
+    return [finding(
+        prefix + ".secret_in_text", "warning", 3,
+        "스크립트나 글 안에 API 키·비밀번호로 보이는 값이 있다 (%d개, 가려서 표시함)" % sum(e["count"] for e in entries),
+        ["%s: %d개" % (e["where"], e["count"]) for e in entries],
+        "형태로 찾은 것이라 키가 아닐 수도 있다. 이 보고서에서만 가렸고 원본 파일에는 그대로 있다. 원본을 남에게 주면 키도 같이 나간다.")]
 
 def generator_hits(strings, markers):
     """[(text, tool, ambiguous)] for names/paths that contain a generator's name."""
@@ -226,7 +239,7 @@ def _script_features(body):
 
 
 def score_blend(facts, markers):
-    out = []
+    out = hidden_secret_findings(facts, "blend")
     objects = facts.get("objects", [])
     meshes = facts.get("meshes", [])
     mesh_by_name = {m["name"]: m for m in meshes}
@@ -305,7 +318,7 @@ def score_blend(facts, markers):
     # 3. scripts stored in the file ---------------------------------------
     datablock_names = {n for n in names if n and len(n) >= 3 and not BLENDER_DEFAULT_NAME.match(n)}
     for txt in facts.get("texts", []):
-        body = txt.get("body") or ""
+        body = redact.scrub(txt.get("body") or "")[0]
         if not body.strip():
             continue
         creates = bool(CREATION_CALL.search(body))
@@ -526,7 +539,7 @@ RHINO_ANNOTATION_TYPES = ("AnnotationBase", "Hatch", "TextDot", "LinearDimension
 
 
 def score_3dm(facts, markers):
-    out = []
+    out = hidden_secret_findings(facts, "3dm")
     objects = facts.get("objects", [])
     counts = facts.get("counts", {})
     app = facts.get("application", {})
@@ -729,7 +742,7 @@ def score_3dm(facts, markers):
 # --------------------------------------------------------------------------
 
 def score_glb(facts, markers):
-    out = []
+    out = hidden_secret_findings(facts, "glb")
     asset = facts.get("asset") or {}
     generator = asset.get("generator") or ""
     strings = [generator, asset.get("copyright") or ""] + facts.get("names", []) + facts.get("extras_strings", [])

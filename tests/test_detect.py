@@ -21,6 +21,7 @@ SCRIPTS = os.path.join(os.path.dirname(HERE), "scripts")
 sys.path.insert(0, SCRIPTS)
 
 import detect  # noqa: E402
+import redact  # noqa: E402
 import rules  # noqa: E402
 import session_link  # noqa: E402
 
@@ -34,6 +35,9 @@ except ImportError:
         zstd_compress = None
 
 MARKERS = rules.load_markers()
+
+# Made up, and put together here so that no scanner mistakes it for a real key.
+FAKE = "FAKE0" + "Abc123xyz" * 4
 
 
 def ids(findings, tier=None):
@@ -275,6 +279,94 @@ class RawScan(unittest.TestCase):
                 self.assertEqual(rules.score_raw(raw, MARKERS, probe_ran=True), [])
 
 
+class Redaction(unittest.TestCase):
+    HIDE = [
+        'API_KEY = "%s"', "api_key='%s'", 'API_KEY: str = "%s"', 'TRIPO_KEY = "%s"', '{"api_key": "%s"}',
+        'os.environ["MESHY_API_KEY"] = "%s"', 'os.getenv("MESHY_API_KEY", "%s")', 'client = Client(token="%s")',
+        'setattr(scene, "blendermcp_hyper3d_api_key", "%s")', 'api_key = f"%s"', 'api_key = """%s"""',
+        'API_KEY = (\n    "%s"\n)', "export TRIPO_API_KEY=%s", "# api key: %s", "python run.py --api-key %s",
+        '{"Authorization": "Bearer %s"}', "curl -H 'Authorization: Bearer %s'", "https://x.test/a?size=2&token=%s",
+        "https://user:%s@x.test/repo", '"{\\"api_key\\": \\"%s\\"}"', 'x = "%s"', 'API_KEY = "%s',
+        "scene.api_key = '%s'", "SECRET_2 = '%s'",
+    ]
+    KEEP = [
+        'API_KEY = os.environ["TRIPO_API_KEY"]', 'api_key = scene.blendermcp_hyper3d_api_key', 'API_KEY = "YOUR_API_KEY"',
+        'api_key = ""', 'headers = {"Authorization": f"Bearer {API_KEY}"}', 'key_light = "Key_Light_01"',
+        'SECRET_DOOR = "Secret_Door_12"', 'author = "Jane Smith"', 'token_count = 128', 'ob.shape_key_add(name="Smile")',
+        'key = "Robot_Body"', 'for key, value in items: print(key, value)', "tripo_mesh_3f2b1c9a-8d7e-4f60-9a1b-2c3d4e5f6071",
+        "rock_moss_set_01", 'bpy.ops.object.select_all(action="SELECT")', "https://polyhaven.com/a/rock_moss_set_01",
+        "//textures/skin_basecolor_2048.png", "task-based-lighting-setup-2024", 'layout.prop(scene, "api_key", text="API Key")',
+        '"""Creates a basic rectangle widget."""', 'scene_key = "rig_layers2_settings"',
+        'access_token:\n    icon = "LOCKED"',
+        "get_secret('TRIPO_API_KEY')", 'sorted(names, key=lambda n: n.lower())',
+    ]
+
+    def test_hides_credentials(self):
+        for template in self.HIDE:
+            clean, count = redact.scrub(template % FAKE)
+            self.assertNotIn(FAKE[5:14], clean, template)
+            self.assertGreaterEqual(count, 1, template)
+
+    def test_hides_known_formats_without_context(self):
+        for head in ("sk" + "-", "gh" + "p_", "ts" + "k_", "ms" + "y_", "h" + "f_", "AK" + "IA", "github" + "_pat_"):
+            body = "ABCDEFGH12345678" if head.startswith("AK") else FAKE
+            clean, count = redact.scrub("left %s%s right" % (head, body))
+            self.assertEqual((clean.startswith("left <"), clean.endswith("> right"), count), (True, True, 1), head)
+        pem = "-----BEGIN RSA PRIVATE" + " KEY-----\n%s\n-----END RSA PRIVATE" % FAKE + " KEY-----"
+        self.assertNotIn(FAKE, redact.scrub("a\n" + pem + "\nb")[0])
+        self.assertNotIn("hunter two", redact.scrub('password = "hunter two"')[0])
+
+    def test_leaves_ordinary_text_alone(self):
+        for text in self.KEEP:
+            self.assertEqual(redact.scrub(text), (text, 0))
+
+    def test_second_pass_changes_nothing(self):
+        for template in self.HIDE:
+            once = redact.scrub(template % FAKE)[0]
+            self.assertEqual(redact.scrub(once), (once, 0), template)
+
+    def test_long_input_is_fast(self):
+        started = time.time()
+        for text in ("a" * 200000, "key" * 60000, "-" * 200000, "token = '" * 20000, "a_key." * 30000):
+            redact.scrub(text)
+        self.assertLess(time.time() - started, 10)
+
+    def test_report_from_unscrubbed_facts(self):
+        body = 'import bpy\nAPI_KEY = "%s"\nbpy.ops.mesh.primitive_cube_add()\n' % FAKE
+        found = rules.score_blend(blend_facts(texts=[{"name": "a.py", "body": body}]), MARKERS)
+        self.assertNotIn(FAKE, json.dumps(found, ensure_ascii=False))
+
+    def test_old_facts_file(self):
+        body = 'import bpy\nAPI_KEY = "%s"\nbpy.ops.mesh.primitive_cube_add()\n' % FAKE
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "facts.json")
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump(blend_facts(texts=[{"name": "a.py", "body": body}]), handle)
+            trace = detect.analyse(path, argparse.Namespace(facts=path, sessions=None), MARKERS)
+        self.assertNotIn(FAKE, json.dumps(trace, ensure_ascii=False))
+        self.assertIn("blend.secret_in_text", ids(trace["findings"], "warning"))
+
+    def test_byte_scan(self):
+        line = ("x" * 100 + ' TRIPO_API_KEY = "%s"  # tripo3d' % FAKE).encode()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "a.blend")
+            with open(path, "wb") as handle:
+                handle.write(b"BLENDER-v300REND\0" + line + b"\n\0")
+            raw = detect.raw_scan(path, MARKERS)
+        self.assertEqual(len(raw["generator_strings"]), 1)
+        self.assertIn("TRIPO", raw["generator_strings"][0])
+        self.assertNotIn(FAKE[5:14], json.dumps(raw))
+
+    def test_gltf_extras(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "m.glb")
+            write_glb(path, {"asset": {"version": "2.0", "generator": "x"},
+                             "nodes": [{"name": "a", "extras": {"service": "tripo", "api_key": FAKE}}]})
+            trace = detect.analyse(path, argparse.Namespace(facts=None, sessions=None), MARKERS)
+        self.assertNotIn(FAKE, json.dumps(trace, ensure_ascii=False))
+        self.assertIn("glb.secret_in_text", ids(trace["findings"], "warning"))
+
+
 class Sessions(unittest.TestCase):
     NAMES = ["Robot_Body", "Robot_Antenna", "로봇_머리", "Robot_Platform", "Robot_Wheel", "Cube", "Light"]
     CODE = "import bpy; o.name='Robot_Body'; p.name='Robot_Antenna'; q.name='로봇_머리'"
@@ -393,6 +485,25 @@ class Files(unittest.TestCase):
         self.assertLessEqual({"blend.mcp_env", "blend.mcp_asset", "blend.secret_in_file"}, ids(trace["findings"]))
         self.assertNotIn("FIXTURE-NOT-A-REAL-KEY", json.dumps(trace, ensure_ascii=False))
         self.assertNotIn("FIXTURE-NOT-A-REAL-KEY", detect.render(trace))
+
+    def test_key_in_stored_script(self):
+        """Nothing the command prints or writes may contain the key."""
+        self.need(self.blender)
+        model = os.path.join(self.tmp.name, "script_key.blend")
+        out = os.path.join(self.tmp.name, "out")
+        for flags in ([], ["--json"], ["--no-blender"]):
+            done = subprocess.run([sys.executable, os.path.join(SCRIPTS, "detect.py"), model, "--out", out] + flags,
+                                  capture_output=True, text=True, encoding="utf-8", timeout=300)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertNotIn(FAKE[5:14], done.stdout + done.stderr)
+            for name in os.listdir(out):
+                with open(os.path.join(out, name), encoding="utf-8") as handle:
+                    self.assertNotIn(FAKE[5:14], handle.read(), name)
+        trace = self.analyse("script_key.blend")
+        self.assertLessEqual({"blend.secret_in_text", "blend.embedded_script"}, ids(trace["findings"]))
+        script = next(f for f in trace["findings"] if f["id"] == "blend.embedded_script")
+        self.assertIn("Statue_Base", script["evidence"][0])  # name matching still works
+        self.assertEqual(sum(e["count"] for e in trace["facts"]["hidden_secrets"]), 4)
 
     def test_mcp_environment_by_byte_scan_alone(self):
         self.need(self.blender)

@@ -2,11 +2,12 @@
 
     blender -b --factory-startup --python make_fixtures_blender.py -- OUT_DIR
 
-Four files, each isolating one kind of trace:
+Five files, each isolating one kind of trace:
   scripted_scene.blend   a scene built the way an LLM-written bpy script builds one
   hand_like.blend        negative control: dragged transforms, edited meshes, laid-out nodes
   mcp_env.blend          add-on scene properties, an MCP-fetched asset stamp, a stored key
   generated_like.blend   one dense triangle mesh with a fragmented UV atlas and a square texture
+  script_key.blend       a stored script with made-up credentials in its first lines and past the cut
 
 hand_like is still made by code (there is no other way to make a fixture), so
 it only shows that the rules stay quiet on values a person would leave behind.
@@ -182,4 +183,16 @@ mat.node_tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
 ob.data.materials.append(mat)
 ob.location = (0.0, 0.0, 0.8713)
 save("generated_like.blend")
+
+# 5 ---------------------------------------------------------------------
+reset()
+FAKE = "FAKE0" + "Abc123xyz" * 4  # same recipe as test_detect.FAKE
+bpy.ops.mesh.primitive_cube_add(location=(1, 2, 3))
+bpy.context.object.name = "Statue_Base"
+bpy.context.object["note"] = "ts" + "k_" + FAKE
+bpy.data.texts.new("generate.py").write(
+    'import bpy\nAPI_KEY = "%s"\nHEADERS = {"Authorization": "Bearer %s"}\nbpy.ops.mesh.primitive_cube_add()\n'
+    'bpy.context.object.name = "Statue_Base"\n' % (FAKE, FAKE)
+    + "# filler\n" * 22300 + 'LATE_TOKEN = "%s"\n' % FAKE)
+save("script_key.blend")
 print("FIXTURES_DONE", sorted(os.listdir(OUT)))

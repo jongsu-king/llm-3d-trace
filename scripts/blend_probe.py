@@ -13,16 +13,25 @@ Live session (e.g. through a Blender MCP `execute_blender_code` call):
 
 The output is a plain JSON "facts" file. It makes no judgement; detect.py
 turns facts into findings. String values of properties whose name looks like
-a credential are never written out, only their length.
+a credential are never written out, only their length. Credentials inside
+stored scripts and other text are hidden by redact.py before anything is
+printed or saved.
 """
 
 import json
 import math
+import os
 import re
 import sys
 import time
 
 import bpy
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try:
+    import redact
+finally:
+    sys.path.pop(0)
 
 try:
     import numpy as np
@@ -261,8 +270,12 @@ def collect():
     facts["texts"] = []
     for txt in data.texts:
         body = txt.as_string()
+        chars = len(body)
+        body, hidden = redact.scrub(body)  # before the cut below, so no key is split
+        if hidden:
+            facts.setdefault("hidden_secrets", []).append({"where": "texts '%s'" % txt.name, "count": hidden})
         facts["texts"].append({
-            "name": txt.name, "chars": len(body), "lines": body.count("\n") + 1,
+            "name": txt.name, "chars": chars, "lines": body.count("\n") + 1,
             "filepath": txt.filepath, "in_memory": bool(txt.is_in_memory),
             "truncated": len(body) > MAX_TEXT_CHARS,
             "body": body[:MAX_TEXT_CHARS],
@@ -286,7 +299,7 @@ def collect():
         "grease_pencil": facts["counts"].get("grease_pencils", 0) + facts["counts"].get("grease_pencils_v3", 0),
     }
     facts["probe_seconds"] = round(time.time() - t0, 2)
-    return facts
+    return redact.scrub_facts(facts)
 
 
 def _main():

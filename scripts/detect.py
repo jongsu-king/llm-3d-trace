@@ -34,6 +34,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import redact  # noqa: E402
 import rules  # noqa: E402
 
 TIER_TITLES = [
@@ -96,14 +97,18 @@ def raw_scan(path, markers):
         raw["marker_counts"][marker["bytes"]] = plain.count(term) + plain.count(term.decode().encode("utf-16-le"))
     # generator names: only as whole printable runs, to keep coincidences down
     seen = set()
-    for run in re.findall(rb"[\x20-\x7e]{5,120}", plain):
+    for run in re.findall(rb"[\x20-\x7e]{5,}", plain):
         text = run.decode("ascii")
         if text in seen:
             continue
         for g in markers.get("generator_terms", []):
             if not g.get("ambiguous") and re.search(g["regex"], text):
                 seen.add(text)
-                raw["generator_strings"].append("%s  ← %s" % (text[:90], g["tool"]))
+                # hide keys in the whole run first: a cut could split one
+                clean = redact.scrub(text)[0]
+                at = re.search(g["regex"], clean)
+                start = max(0, at.start() - 40) if at else 0
+                raw["generator_strings"].append("%s  ← %s" % (clean[start:start + 90], g["tool"]))
                 break
         if len(raw["generator_strings"]) >= 20:
             break
@@ -218,7 +223,7 @@ def analyse(path, args, markers):
 
     if args.facts:
         with open(args.facts, encoding="utf-8") as handle:
-            facts = json.load(handle)
+            facts = redact.scrub_facts(json.load(handle))  # may come from an older version
         trace["kind"] = facts.get("kind", trace["kind"])
         trace["coverage"].append("미리 만든 facts 파일 (%s)" % os.path.basename(args.facts))
         raw = None
@@ -255,7 +260,7 @@ def analyse(path, args, markers):
             findings += rules.score_3dm(facts, markers)
     elif kind in ("glb", "gltf"):
         if facts is None:
-            facts = probe_gltf(path)
+            facts = redact.scrub_facts(probe_gltf(path))
             trace["coverage"].append("glTF JSON 읽기")
         findings += rules.score_glb(facts, markers)
     else:

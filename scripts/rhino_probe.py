@@ -16,6 +16,8 @@ import re
 import sys
 import time
 
+import redact
+
 SECRET_KEY_RE = re.compile(r"(key|secret|token|passw|credential|auth)", re.I)
 MAX_OBJECTS_DETAIL = 20000
 MAX_MESH_FACES_SAMPLE = 20000
@@ -206,7 +208,7 @@ def collect(path):
     facts["object_types"] = type_counts
     facts["objects_truncated"] = (facts["counts"]["objects"] or 0) > MAX_OBJECTS_DETAIL
     facts["probe_seconds"] = round(time.time() - t0, 2)
-    return facts
+    return redact.scrub_facts(facts)
 
 
 def main(argv):

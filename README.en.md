@@ -39,7 +39,7 @@ The agent reads `SKILL.md`, runs `scripts/detect.py`, and explains the result. Y
 
 | Item | Result |
 |---|---|
-| Automated tests | 47 pass (Python 3.12 and 3.14, Blender 5.2.2, macOS) |
+| Automated tests | 57 pass (Python 3.12 and 3.14, Blender 5.2.2, macOS) |
 | 20 `.blend` files bundled with Blender 5.2.2 | 19 had no script evidence, 1 was rated weak. Most are brush and node files, so they are not a control group for figures or characters. |
 | Real `.blend` files known to be built by script | All rated strong. They came from one project, so they are not independent samples. |
 | Session matching | Checked on one real file. It ranked the session that made the file first. |
@@ -264,13 +264,21 @@ The save time is the file's modification time. If copying or downloading changed
 - **Scripts inside a `.blend` are not run.** Blender starts with factory settings and with automatic script execution disabled.
 - **The detector sends nothing over the network.** `uv` does download the two Python packages. If you use the skill through an agent, the agent sees the report, and your agent's own data policy applies.
 - **Session logs are private conversations.** They are read only when you pass `--sessions`. The report contains log paths (which include your user name), line numbers, times, tool names and matched names, but no message text.
-- **Look at `--out` files before sharing them.** The facts file contains object names, file paths and the full text of scripts stored in the scene.
+- **Look at `--out` files before sharing them.** The facts file contains object names, file paths and the full text of scripts stored in the scene. Values that look like credentials are hidden first, as described below.
 
 ### API keys in `.blend` files
 
 If you enter an API key in the MCP for Blender add-on, it can be saved in the `.blend` as plain text. Anyone who gets the file gets the key. The detector warns you when a property or user text whose name looks like a credential has a value, and shows only the length or the location, never the value.
 
-This works by property name only. It does not detect keys written inside a script stored in the file, and the report quotes the first 10 lines of a stored script that creates objects, so check the report before sharing it. If a key was in a file you have shared, revoke it and create a new one.
+Keys and passwords written inside stored scripts, notes, names or other text are also hidden, both in the report and in the `--out` and `--json` output. They are replaced with a marker such as `<가림: 45자>` ("hidden: 45 characters"), and the report says where they were found. Three kinds of values are hidden:
+
+- Well-known formats, such as keys starting with `sk-`, `ghp_`, `tsk_`, `msy_` or `AKIA`, and private key blocks
+- Values given to a credential-like name, such as `API_KEY = "…"`, `--api-key …`, `Bearer …` or `?token=…`
+- Long random-looking strings in quotes
+
+**This is pattern matching, so it can miss a key.** A short key with an innocent name, or one put together from several pieces, is not recognized. It can also hide a harmless string. Check the output before sharing it.
+
+Only the output is cleaned. The key is still in the original file. If a key was in a file you have shared, revoke it and create a new one.
 
 ## Limitations
 
@@ -294,7 +302,7 @@ all files  -> byte search               -> detect.py      -----------------+
 --sessions -> local LLM logs            -> session_link.py -> findings
 ```
 
-The probes only collect facts and make no judgment. The rules are plain Python that turns facts into findings, so they can be tested without Blender or Rhino.
+The probes only collect facts and make no judgment. Credentials are hidden (`redact.py`) before the facts are scored or saved. The rules are plain Python that turns facts into findings, so they can be tested without Blender or Rhino.
 
 | Path | Contents |
 |---|---|
@@ -304,6 +312,7 @@ The probes only collect facts and make no judgment. The rules are plain Python t
 | `scripts/rhino_probe.py` | Reads facts from `.3dm` files |
 | `scripts/rules.py` | Detection rules and verdict |
 | `scripts/markers.json` | Known tool markers |
+| `scripts/redact.py` | Hides keys and passwords in the output |
 | `scripts/session_link.py` | Session log matching |
 | `references/traces.md` | Evidence for each marker, and known limits (Korean) |
 | `tests/` | Automated tests and the scripts that build the test files |

@@ -19,7 +19,7 @@ Blender(`.blend`), Rhino(`.3dm`), GLB/glTF 파일에 LLM, MCP, 스크립트, AI 
 
 | 항목 | 상태 |
 |---|---|
-| 자동 시험 | 47개 통과(Python 3.12, 3.14, Blender 5.2.2, macOS) |
+| 자동 시험 | 57개 통과(Python 3.12, 3.14, Blender 5.2.2, macOS) |
 | Blender에 들어 있는 `.blend` 20개 | 19개는 스크립트 정황 없음, 1개 약함. 대부분 브러시·노드 파일이라 피규어 대조군은 아님 |
 | 스크립트로 만든 실제 `.blend` | 모두 "강함". 한 작업에서 나온 파일들이라 독립된 표본이 아님 |
 | Rhino | rhino3dm으로 만든 시험 파일만 확인. Rhino가 저장한 파일은 시험하지 않음 |
@@ -66,7 +66,8 @@ uv run --with rhino3dm --with zstandard python scripts/detect.py model.blend par
 - 과제나 외주물의 부정행위를 이 결과만으로 단정하지 않는다.
 - 검사하는 파일은 읽기만 한다. `.blend` 안에 든 스크립트는 실행하지 않는다.
 - `--sessions`는 개인 대화 기록을 읽는다. 검사기는 네트워크로 아무것도 보내지 않는다.
-- MCP for Blender 애드온에 넣은 API 키는 `.blend`에 평문으로 남을 수 있다. 검사기는 키가 있다는 것만 알리고 값은 출력하지 않는다. 다만 파일 안의 스크립트에 적힌 키는 찾지 못하고, 보고서는 객체를 만드는 스크립트의 앞 10줄을 그대로 인용한다. 보고서를 남에게 주기 전에 확인한다.
+- MCP for Blender 애드온에 넣은 API 키는 `.blend`에 평문으로 남을 수 있다. 검사기는 키가 있다는 것만 알리고 값은 출력하지 않는다.
+- 파일 안의 스크립트·메모·이름에 적힌 키와 비밀번호는 보고서와 JSON에서 `<가림: 45자>`처럼 가린다. 형태로 찾기 때문에 놓칠 수 있으니 남에게 주기 전에 확인한다. 원본 파일의 키는 그대로 있다.
 
 ## 폴더
 
@@ -76,6 +77,7 @@ uv run --with rhino3dm --with zstandard python scripts/detect.py model.blend par
 | `scripts/detect.py` | 검사기 |
 | `scripts/blend_probe.py`, `scripts/rhino_probe.py` | 파일에서 사실을 읽는 부분 |
 | `scripts/rules.py`, `scripts/markers.json` | 판정 규칙, 도구별 표식 목록 |
+| `scripts/redact.py` | 보고서와 JSON에서 키·비밀번호 가리기 |
 | `scripts/session_link.py` | 세션 기록 대조 |
 | `references/traces.md` | 항목별 근거와 한계 |
 | `tests/` | 자동 시험 |
