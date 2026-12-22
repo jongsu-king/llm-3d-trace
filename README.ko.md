@@ -2,6 +2,8 @@
 
 [English](README.md)
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25510662.svg)](https://doi.org/10.5281/zenodo.25510662)
+
 Blender(`.blend`), Rhino(`.3dm`), GLB/glTF 파일이 어떻게 만들어졌는지 흔적을 찾는 에이전트 스킬이다. LLM이 MCP 서버로 만들었는지, 스크립트로 만들었는지, Tripo·Meshy·Rodin·Hunyuan3D·TRELLIS 같은 텍스트/이미지→3D 생성기로 만들었는지를 본다.
 
 에이전트가 `SKILL.md`를 읽고 `scripts/detect.py`를 실행한 뒤 결과를 설명한다. 스크립트를 직접 실행할 수도 있다.
@@ -23,6 +25,7 @@ Blender(`.blend`), Rhino(`.3dm`), GLB/glTF 파일이 어떻게 만들어졌는�
 - [작동 방식](#작동-방식)
 - [새 도구 추가](#새-도구-추가)
 - [시험](#시험)
+- [인용](#인용)
 
 ## 알 수 있는 것과 없는 것
 
@@ -344,6 +347,16 @@ uv run --with rhino3dm --with zstandard python -m unittest discover -s tests
 ```
 
 시험에 쓰는 `.blend`와 `.3dm` 파일은 시험이 직접 만든다. Blender나 `rhino3dm`이 없으면 그것이 필요한 시험은 건너뛴다. 통과했다는 결과를 믿기 전에 건너뛴 개수를 확인한다.
+
+## 인용
+
+이 소프트웨어를 썼다면 이렇게 인용한다.
+
+> Lim, J. (2026). *llm-3d-trace: looking for LLM, MCP, script and AI-generator traces in 3D files* (v0.1.0). Zenodo. https://doi.org/10.5281/zenodo.25510663
+
+- 모든 버전(항상 최신 버전으로 연결): [10.5281/zenodo.25510662](https://doi.org/10.5281/zenodo.25510662)
+- 버전 0.1.0: [10.5281/zenodo.25510663](https://doi.org/10.5281/zenodo.25510663)
+- 기계가 읽는 인용 정보: [`CITATION.cff`](CITATION.cff)
 
 ## 라이선스
 

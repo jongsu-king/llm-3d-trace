@@ -2,6 +2,8 @@
 
 [한국어](README.ko.md)
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25510662.svg)](https://doi.org/10.5281/zenodo.25510662)
+
 An agent skill that inspects Blender (`.blend`), Rhino (`.3dm`) and GLB/glTF files for traces of how they were made: by an LLM working through an MCP server, by a script, or by a text/image-to-3D generator such as Tripo, Meshy, Rodin, Hunyuan3D or TRELLIS.
 
 The agent reads `SKILL.md`, runs `scripts/detect.py`, and explains the result. You can also run the script yourself.
@@ -23,6 +25,7 @@ The agent reads `SKILL.md`, runs `scripts/detect.py`, and explains the result. Y
 - [How it works](#how-it-works)
 - [Adding a new tool](#adding-a-new-tool)
 - [Tests](#tests)
+- [Citation](#citation)
 
 ## What it can tell you
 
@@ -341,6 +344,16 @@ uv run --with rhino3dm --with zstandard python -m unittest discover -s tests
 ```
 
 The tests build their own `.blend` and `.3dm` files. Tests that need Blender or `rhino3dm` are skipped if either is missing, so check the skip count before relying on a pass.
+
+## Citation
+
+If you use this software, please cite it:
+
+> Lim, J. (2026). *llm-3d-trace: looking for LLM, MCP, script and AI-generator traces in 3D files* (v0.1.0). Zenodo. https://doi.org/10.5281/zenodo.25510663
+
+- All versions (always resolves to the latest): [10.5281/zenodo.25510662](https://doi.org/10.5281/zenodo.25510662)
+- Version 0.1.0: [10.5281/zenodo.25510663](https://doi.org/10.5281/zenodo.25510663)
+- Machine-readable metadata: [`CITATION.cff`](CITATION.cff)
 
 ## License
 

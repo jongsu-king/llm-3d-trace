@@ -5,6 +5,14 @@ abstract: "Agent skill and command-line tool that inspects Blender, Rhino and GL
 type: software
 version: "0.1.0"
 date-released: "2026-12-22"
+doi: 10.5281/zenodo.25510663
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.25510662
+    description: "Concept DOI: all versions, resolves to the latest"
+  - type: doi
+    value: 10.5281/zenodo.25510663
+    description: "Version 0.1.0"
 license: MIT
 repository-code: "https://github.com/jongsu-king/llm-3d-trace"
 url: "https://github.com/jongsu-king/llm-3d-trace"
