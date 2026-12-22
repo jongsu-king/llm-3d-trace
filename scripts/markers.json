@@ -1,0 +1,238 @@
+{
+  "_comment": "Known strings that tools leave inside 3D files. 'verified' says where the string was confirmed. Add new tools here; no code change is needed.",
+  "property_prefixes": [
+    {
+      "prefix": "blendermcp_",
+      "tool": "MCP for Blender (ahujasid/blender-mcp) add-on",
+      "meaning": "env",
+      "note": "Scene properties the add-on defines. The add-on writes blendermcp_server_running on the active scene whenever it runs, so every file saved from a Blender with the add-on enabled carries it, hand-made files included.",
+      "verified": "add-on source v1.8 and a save/reload experiment in Blender 5.2"
+    },
+    {
+      "prefix": "polyhaven_",
+      "tool": "MCP for Blender add-on, Poly Haven import",
+      "meaning": "mcp_asset",
+      "note": "Stamped on datablocks when the add-on downloads a Poly Haven asset. The asset is a library asset (CC0), not generated; the stamp shows it was fetched through the add-on.",
+      "verified": "add-on source v1.8"
+    },
+    {
+      "prefix": "polypizza_",
+      "tool": "MCP for Blender add-on, Poly Pizza import",
+      "meaning": "mcp_asset",
+      "note": "Stamped on the imported root object. Library asset, not generated.",
+      "verified": "add-on source v1.8"
+    }
+  ],
+  "path_terms": [
+    {
+      "term": "blendermcp_model_",
+      "tool": "MCP for Blender add-on temp folder for an imported model",
+      "verified": "add-on source v1.8"
+    },
+    {
+      "term": "hunyuan_glb_",
+      "tool": "MCP for Blender add-on temp folder for a Hunyuan3D result",
+      "verified": "add-on source v1.8"
+    }
+  ],
+  "generator_terms": [
+    {
+      "regex": "(?i)(?<![a-z])tripo(sr|sg|3d)?(?![a-z])",
+      "tool": "Tripo / TripoSR",
+      "ambiguous": false
+    },
+    {
+      "regex": "(?i)(?<![a-z])meshy(?![a-z])|libmeshy|meshy_ai",
+      "tool": "Meshy",
+      "ambiguous": false
+    },
+    {
+      "regex": "(?i)hyper3d|hyperhuman|(?<![a-z])rodin(?![a-z])",
+      "tool": "Hyper3D Rodin",
+      "ambiguous": true
+    },
+    {
+      "regex": "(?i)hunyuan",
+      "tool": "Tencent Hunyuan3D",
+      "ambiguous": false
+    },
+    {
+      "regex": "(?i)(?<![a-z])trellis(?![a-z])",
+      "tool": "TRELLIS",
+      "ambiguous": true
+    },
+    {
+      "regex": "(?i)(?<![a-z])shap[-_]e(?![a-z])|(?<![a-z])point[-_]e(?![a-z])|dreamfusion|dreamgaussian|instantmesh|stable[-_ ]?fast[-_ ]?3d|(?<![a-z])sf3d(?![a-z])",
+      "tool": "research text/image-to-3D model",
+      "ambiguous": false
+    },
+    {
+      "regex": "(?i)(?<![a-z])(luma ?genie|kaedim|sloyd|csm\\.ai|3daistudio|sudoai)(?![a-z])",
+      "tool": "commercial text/image-to-3D service",
+      "ambiguous": false
+    },
+    {
+      "regex": "(?i)text[-_ ]?to[-_ ]?3d|image[-_ ]?to[-_ ]?3d|ai[-_ ]?generated|generated[-_ ]by[-_ ]ai",
+      "tool": "generic AI-generation label",
+      "ambiguous": false
+    }
+  ],
+  "suspicious_prop_keys": {
+    "regex": "(?i)^(prompt|negative_prompt|seed|task_id|job_id|request_id|generation_id|model_version|generated_by|generator|ai_model|llm|mcp.*)$",
+    "note": "Custom-property or user-text keys that generation pipelines commonly write. Not tied to one tool."
+  },
+  "rhino_user_string_keys": [
+    {
+      "key": "created_at",
+      "tool": "SerjoschDuering/rhino-mcp · reer-ide/rhino_mcp (add_object_metadata)",
+      "meaning": "direct",
+      "verified": "repo source 2026-12-21: rs.SetUserText keys short_id, created_at, layer, type, bbox, name, description"
+    },
+    {
+      "key": "bbox",
+      "tool": "SerjoschDuering/rhino-mcp · reer-ide/rhino_mcp (add_object_metadata)",
+      "meaning": "direct",
+      "verified": "same"
+    },
+    {
+      "key": "short_id",
+      "tool": "SerjoschDuering/rhino-mcp · reer-ide/rhino_mcp",
+      "meaning": "env",
+      "verified": "same; capture_viewport writes short_id on every object that lacks one, human-made ones included"
+    }
+  ],
+  "raw_byte_markers": [
+    {
+      "bytes": "blendermcp_",
+      "label": "MCP for Blender add-on property",
+      "meaning": "env"
+    },
+    {
+      "bytes": "polyhaven_id",
+      "label": "Poly Haven asset fetched through the MCP add-on",
+      "meaning": "mcp_asset"
+    },
+    {
+      "bytes": "polypizza_id",
+      "label": "Poly Pizza asset fetched through the MCP add-on",
+      "meaning": "mcp_asset"
+    },
+    {
+      "bytes": "blendermcp_model_",
+      "label": "MCP add-on temp folder",
+      "meaning": "direct"
+    },
+    {
+      "bytes": "hunyuan_glb_",
+      "label": "MCP add-on Hunyuan3D temp folder",
+      "meaning": "direct"
+    },
+    {
+      "bytes": "import bpy",
+      "label": "Python script text stored in the file",
+      "meaning": "script"
+    },
+    {
+      "bytes": "MCP_Annotations",
+      "label": "Rhino MCP annotation layer",
+      "meaning": "env"
+    },
+    {
+      "bytes": "ai_provenance",
+      "label": "tanishqbhattad/rhino-mcp object tag (UserDictionary; rhino3dm cannot read it, the byte scan can)",
+      "meaning": "direct"
+    },
+    {
+      "bytes": "ai_session",
+      "label": "tanishqbhattad/rhino-mcp object tag (UserDictionary)",
+      "meaning": "direct"
+    },
+    {
+      "bytes": "tripo3d.ai",
+      "label": "Tripo generator string",
+      "meaning": "direct"
+    }
+  ],
+  "name_sets": [
+    {
+      "tool": "Hyper3D Rodin",
+      "require": [
+        "^model(\\.\\d{3})?$",
+        "^texture_metallic-texture_roughness"
+      ],
+      "strength": 2,
+      "verified": "7 public Rodin GLB samples (2026-12): node, mesh and material all named 'model', images texture_diffuse / texture_normal / texture_metallic-texture_roughness"
+    },
+    {
+      "tool": "Hyper3D Rodin (파일 이름)",
+      "require": [
+        "^base_basic_(pbr|shaded)\\."
+      ],
+      "strength": 1,
+      "verified": "Rodin download file name in the same samples"
+    },
+    {
+      "tool": "trimesh로 쓴 생성 파이프라인 출력 (TRELLIS, Hunyuan3D-2 공개 코드 등)",
+      "require": [
+        "^world$",
+        "^geometry_0$"
+      ],
+      "strength": 1,
+      "verified": "trimesh scene defaults (scene.py) and TRELLIS / Hunyuan3D-2 sample GLBs; any trimesh export has these names"
+    },
+    {
+      "tool": "Meshy (meshy-scene)",
+      "require": [
+        "^mesh_node$",
+        "^base_color$",
+        "^metallic_roughness$"
+      ],
+      "strength": 1,
+      "verified": "public Meshy GLB samples with generator 'meshy-scene'"
+    },
+    {
+      "tool": "Tencent Hunyuan3D (호스팅 서비스)",
+      "require": [
+        "^node_0$",
+        "^texture(_pbr)?_20\\d{6}"
+      ],
+      "strength": 1,
+      "verified": "2 public samples only; weak"
+    }
+  ],
+  "gltf_library_writers": [
+    {
+      "contains": "trimesh",
+      "label": "trimesh",
+      "note": "TRELLIS, Hunyuan3D-2, Stable Fast 3D, TripoSR의 공개 코드가 trimesh로 GLB를 쓴다"
+    },
+    {
+      "contains": "pygltflib",
+      "label": "pygltflib",
+      "note": "Meshy의 일부 출력과 Hunyuan3D-2.1 데모가 pygltflib로 GLB를 쓴다"
+    }
+  ],
+  "rhino_doc_string_prefixes": [
+    {
+      "prefix": "ai:",
+      "tool": "tanishqbhattad/rhino-mcp (design memory, section tools)",
+      "key": "ai:",
+      "verified": "repo source 2026-12-21: Doc.Strings ai:brief, ai:sessions, ai:groups, ai:rules, ai:section:…"
+    }
+  ],
+  "rhino_layer_names": [
+    {
+      "name": "MCP_Annotations",
+      "tool": "SerjoschDuering/rhino-mcp · reer-ide/rhino_mcp (capture_viewport)",
+      "verified": "repo source 2026-12-21; the layer is left behind after the capture"
+    }
+  ],
+  "rhino_material_names": [
+    {
+      "regex": "^AI_(Material$|.+)",
+      "tool": "tanishqbhattad/rhino-mcp",
+      "verified": "repo source 2026-12-21: AI_<layer>, AI_Material"
+    }
+  ],
+  "_not_detectable": "Checked 2026-12-21 and found to write nothing persistent on their own: jingcheng-chen/rhinomcp, 4kk11/RhinoMCPServer, mcneel/RhinoAI, always-tinkering/rhinoMcpServer, fernandomaytorena/RhinoMCP. Models made through these carry no tool marker; only construction patterns and session logs can show them."
+}
