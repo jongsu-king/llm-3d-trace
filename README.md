@@ -1,6 +1,6 @@
 # llm-3d-trace
 
-[한국어](README.ko.md)
+**English** · [한국어](README.ko.md)
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25510662.svg)](https://doi.org/10.5281/zenodo.25510662)
 
@@ -9,6 +9,10 @@ An agent skill that inspects Blender (`.blend`), Rhino (`.3dm`) and GLB/glTF fil
 The agent reads `SKILL.md`, runs `scripts/detect.py`, and explains the result. You can also run the script yourself.
 
 > **This tool does not output "87% AI".** A file usually cannot prove that an LLM made it. An LLM builds a model by calling the same scripting interface a person would, so both leave the same marks. The tool reports what it found, sorted by what each finding can and cannot support.
+
+![Renders of four test scenes with the result under each: a scripted robot rated strong, a hand-like scene with nothing found, a scene that carries MCP add-on traces, and a dense generator-like lump rated moderate](docs/images/test-files.en.png)
+
+*Four synthetic scenes that the test suite builds, rendered in Blender, with what the detector reports for each. None of them is a real figure or a real download from a generator.*
 
 ## Contents
 
@@ -25,7 +29,9 @@ The agent reads `SKILL.md`, runs `scripts/detect.py`, and explains the result. Y
 - [How it works](#how-it-works)
 - [Adding a new tool](#adding-a-new-tool)
 - [Tests](#tests)
+- [Troubleshooting](#troubleshooting)
 - [Citation](#citation)
+- [License](#license)
 
 ## What it can tell you
 
@@ -130,6 +136,8 @@ If you do this through MCP, ignore the MCP environment finding, because your own
 
 ## Example report
 
+### A scene built by a script
+
 This is the result for `scripted_scene.blend`, a small robot scene that the test suite builds with a script. It is shortened and translated from the Korean output.
 
 ```text
@@ -158,9 +166,42 @@ Coverage: byte search, Blender probe (5.2.2 LTS)
 
 The right conclusion here is: *"There is strong evidence that code built this scene. The file does not show whether a person or an LLM wrote that code."*
 
+### A GLB that still carries a generator's name
+
+For GLB files the metadata matters most. The tests write very small GLB files to check this. The commands below, run from the repository folder, write one with the generator string that Tripo uses and then check it. Plain Python is enough.
+
+```bash
+PYTHONPATH=tests python3 -c '
+from test_detect import write_glb
+write_glb("tripo_like.glb", {
+    "asset": {"version": "2.0", "generator": "https://tripo3d.ai"},
+    "nodes": [{"name": "tripo_node_ab12"}]})'
+python3 scripts/detect.py tripo_like.glb
+```
+
+![The Korean report for tripo_like.glb: the verdict is that a direct trace exists, with one strong finding for the generator name, one moderate finding from the byte search, and the limits of the check](docs/images/report-glb.png)
+
+*The complete report for that file, with its Markdown rendered. It is in Korean, like every report. The file is synthetic: it holds two metadata strings and no geometry, and it was not made by Tripo.*
+
+In English, the main lines say:
+
+| Report line | Translation |
+|---|---|
+| 직접 흔적 있음 | Direct trace present: the name or marker of a tool or generator is still in the file. |
+| [강함] `glb.generator_name` | Strong: the name of a 3D generation service is in the metadata or names (`https://tripo3d.ai`, `tripo_node_ab12`). |
+| [보통] `raw.tripo3d.ai` | Moderate: the string `tripo3d.ai` occurs once in the file's bytes. |
+| [약함] `glb.writer` | Context: the program that wrote the file, and counts of meshes, triangles, materials and images. |
+| 다른 설명 | Other explanation: the program that writes the file fills in `asset.generator`, and exporting again from another program erases it. |
+
+Two more synthetic files show the other outcomes. With `https://github.com/mikedh/trimesh` as the generator and nodes named `world` and `geometry_0`, the verdict is only a *candidate* for a direct trace (names alone match) plus "written by a code library". With `Khronos glTF Blender I/O v4.3.47` and a node named `Chair`, the verdict is "no traces found", which says nothing about who made the chair.
+
 ## How to read the result
 
 Each finding belongs to one group, and each group supports a different claim.
+
+![Diagram: each group of findings, how it is counted, and what the verdict may say; the bottom line lists what is never said, namely a percentage of AI, made by an LLM, or made by a person](docs/images/evidence-rules.en.png)
+
+*How findings become a verdict. The rules are in `verdict()` in [`scripts/rules.py`](scripts/rules.py).*
 
 | Group (`tier`) | What you can say | What you cannot say |
 |---|---|---|
@@ -176,6 +217,10 @@ Each finding belongs to one group, and each group supports a different claim.
 **Strength.** Each finding is rated weak (1), moderate (2) or strong (3) within its own group. Every finding with a plausible innocent cause also lists that explanation.
 
 **Script verdict.** The strengths of all script findings are added up, plus one point if there is any style finding. A total of 5 or more is reported as strong, 3–4 as moderate and 1–2 as weak. Style alone never counts. These cut-offs were chosen by hand and are not a probability.
+
+![Bar chart of the 15 points of scripted_scene.blend: 3 each for the stored script, round transforms and stacked nodes, 2 each for primitives and vertex coordinates, 1 for loop-style names and 1 for style](docs/images/script-points.en.png)
+
+*How the example scene above reaches "strong". The dashed lines are the cut-offs at 1, 3 and 5 points.*
 
 **"Verdict withheld" is not "no traces found".** It appears when the full check could not run, for example because Blender or `rhino3dm` was missing. Fix the cause and run it again.
 
@@ -202,6 +247,10 @@ Before drawing a conclusion, check these points:
 | Names such as `Leg_0`, `Leg_1`, `Leg_2` | Typical of a loop in code; Blender's own duplicates are named `.001` | Someone numbered them by hand |
 | Round vertex coordinates on custom meshes | Typical of number lists passed to `from_pydata` | Grid-snapped modeling or CAD imports |
 | Dense triangle meshes with fragmented UVs, one material, a square texture and even edge lengths | The usual shape of generator output | Photogrammetry, remeshed sculpts and game assets |
+
+![Left: location and scale values of the scripted scene lie within rounding error of a multiple of 0.001, while most values of the hand-like scene do not. Right: in one material the scripted scene has both nodes at (0, 0) and the hand-like scene has five nodes spread out](docs/images/round-values.en.png)
+
+*Two of these checks on the test scenes. Left: how far each location and scale value is from the nearest 0.001. Blender stores 32-bit numbers, so a typed 0.1 is not exactly 0.1, and the dashed line (2 × 10⁻⁶) allows for that. Right: node positions in one material of each scene. `hand_like.blend` imitates hand work with irregular values. It was not made by hand.*
 
 Code sent through the MCP add-on's `execute_blender_code` is **not** saved in the `.blend`. If the file contains a script, someone or something put it there separately.
 
@@ -319,6 +368,8 @@ The probes only collect facts and make no judgment. Credentials are hidden (`red
 | `scripts/session_link.py` | Session log matching |
 | `references/traces.md` | Evidence for each marker, and known limits (Korean) |
 | `tests/` | Automated tests and the scripts that build the test files |
+| `docs/images/` | Pictures in the two READMEs |
+| `docs/make_figures.py`, `docs/render_fixtures.py` | Redraw those pictures from the test files, except `report-glb.png` |
 
 ## Adding a new tool
 
@@ -344,6 +395,28 @@ uv run --with rhino3dm --with zstandard python -m unittest discover -s tests
 ```
 
 The tests build their own `.blend` and `.3dm` files. Tests that need Blender or `rhino3dm` are skipped if either is missing, so check the skip count before relying on a pass.
+
+To redraw the pictures (this needs Blender, `matplotlib` and Pillow), give the script an empty working folder:
+
+```bash
+python docs/make_figures.py /tmp/trace-figures
+```
+
+It builds the test scenes again and takes the numbers from the JSON files that `detect.py` and the render step write.
+
+## Troubleshooting
+
+| What you see | Cause and fix |
+|---|---|
+| `판단 보류` (verdict withheld) | The full check did not run. The line starting with `주의:` (caution) near the top of the report gives the reason, unless you turned the Blender step off with `--no-blender`. |
+| `Blender를 찾지 못해 …` | Blender was not found. Pass `--blender PATH` or set the `BLENDER` environment variable. |
+| `Blender 프로브 실패: …` | Blender started but the check failed. For a very large file, try a longer `--timeout`. |
+| `rhino3dm이 없어 …` | Run it with `uv run --with rhino3dm …`, or install the package. |
+| `압축을 풀지 못해 …`, or session logs that could not be read | No zstd decompressor. Add `--with zstandard` or use Python 3.14 or later. |
+| `지원하지 않는 확장자다` | The file type is not supported, so only the bytes were searched. |
+| Exit status `2` | A file was missing or could not be read. Its name is in the message. |
+
+If a result looks wrong, please [open an issue](https://github.com/jongsu-king/llm-3d-trace/issues) with the finding ID, such as `blend.round_transforms`, and how the file was really made. Remove API keys and personal information before you attach anything.
 
 ## Citation
 
