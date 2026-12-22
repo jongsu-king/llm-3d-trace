@@ -3,6 +3,8 @@ message: "If you use this software, please cite it as below."
 title: "llm-3d-trace: looking for LLM, MCP, script and AI-generator traces in 3D files"
 abstract: "Agent skill and command-line tool that inspects Blender, Rhino and GLB/glTF files for traces of language models, MCP servers, scripts and text/image-to-3D generators, and reports graded evidence instead of a probability."
 type: software
+version: "0.1.0"
+date-released: "2026-12-22"
 license: MIT
 repository-code: "https://github.com/jongsu-king/llm-3d-trace"
 url: "https://github.com/jongsu-king/llm-3d-trace"
