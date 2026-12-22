@@ -17,12 +17,13 @@ The agent reads `SKILL.md`, runs `scripts/detect.py`, and explains the result. Y
 ## Contents
 
 - [What it can tell you](#what-it-can-tell-you)
+- [Which check fits your situation](#which-check-fits-your-situation)
 - [Status: what has been tested](#status-what-has-been-tested)
-- [Installation](#installation)
-- [Usage](#usage)
+- [Installation](#installation): [check that it works](#check-that-it-works) · [update and remove](#update-and-remove)
+- [Usage](#usage): [command line](#from-the-command-line) · [many files](#checking-many-files-at-once) · [JSON output](#json-output) · [an open scene](#checking-a-scene-that-is-open-in-blender)
 - [Example report](#example-report)
-- [How to read the result](#how-to-read-the-result)
-- [What is checked](#what-is-checked)
+- [How to read the result](#how-to-read-the-result): [verdict lines](#verdict-lines) · [wording a conclusion](#wording-a-conclusion)
+- [What is checked](#what-is-checked): [Blender](#blender) · [Rhino](#rhino) · [GLB and glTF](#glb-and-gltf) · [generator-like meshes](#generator-like-mesh-rules) · [generator names](#generator-names-it-knows) · [all finding IDs](#all-finding-ids)
 - [Matching a file to your own LLM sessions](#matching-a-file-to-your-own-llm-sessions)
 - [Safety and privacy](#safety-and-privacy)
 - [Limitations](#limitations)
@@ -43,6 +44,18 @@ The agent reads `SKILL.md`, runs `scripts/detect.py`, and explains the result. Y
 | Did an LLM session on *my* computer make this file? | Often, with `--sessions`, if the log still exists. Confirm the save command in the log. |
 | Did an LLM or a person write the script? | No. The file does not contain that information. |
 | Is this file human-made? | No. Finding nothing does not mean a person made it. |
+
+## Which check fits your situation
+
+| Situation | What to do | What you can expect |
+|---|---|---|
+| You received a `.blend` | Install Blender and check the file as it is. | Whether code built the scene, and whether an MCP add-on was enabled at save time. This format has the most checks. |
+| You received a `.glb` | Check the file as you got it. Do not save it again from another program first. | A generator name, if one is left in the metadata. If Blender exported the file, ask for the original `.blend`. |
+| You received a `.3dm` | Check it with `rhino3dm` available. | The program that wrote the file, and markers from some MCP servers. Finding nothing is common. |
+| You only have STL, OBJ, FBX or STEP | Ask for the original `.blend` or `.3dm`. | The verdict is withheld for these formats. |
+| The file was made on your computer | Run [`--sessions`](#matching-a-file-to-your-own-llm-sessions) on the original, not on a copy. | The log and line numbers of an LLM session that used the same names |
+| You have many files | [Use `--json` and make a table.](#checking-many-files-at-once) | Scores per file, and which files did not get the full check |
+| The scene has not been saved yet | [Read the facts from the open Blender.](#checking-a-scene-that-is-open-in-blender) | The same checks as for a saved `.blend`, without the byte search |
 
 ## Status: what has been tested
 
@@ -84,6 +97,46 @@ python3 -m pip install rhino3dm zstandard
 
 Blender is looked up in this order: `--blender`, the `BLENDER` environment variable, `PATH`, then the usual install locations on macOS, Linux and Windows.
 
+For another agent that reads `SKILL.md`, put the folder where that agent looks for skills. Claude Code is the only agent it has been used with so far.
+
+### Check that it works
+
+This needs neither Blender nor Rhino. From the repository folder, build the `.3dm` test files and check one:
+
+```bash
+cd ~/.claude/skills/llm-3d-trace
+```
+
+```bash
+uv run --with rhino3dm python tests/make_fixtures_rhino.py /tmp/trace-demo
+```
+
+```bash
+uv run --with rhino3dm python scripts/detect.py /tmp/trace-demo/scripted.3dm
+```
+
+It works if the verdict (`판정`) contains `직접 흔적 있음` (direct trace present), `저장 방식` (written by a library) and `스크립트 생성 정황 보통` (moderate script evidence), plus a warning about an API key. The key in the file is a made-up test value.
+
+To check the Blender step too, build the `.blend` test files. This is the default path on macOS; change it if Blender is somewhere else.
+
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python tests/make_fixtures_blender.py -- /tmp/trace-demo
+```
+
+```bash
+uv run --with rhino3dm --with zstandard python scripts/detect.py /tmp/trace-demo/scripted_scene.blend
+```
+
+It works if the verdict says `스크립트 생성 정황 강함` (strong script evidence).
+
+### Update and remove
+
+```bash
+git -C ~/.claude/skills/llm-3d-trace pull
+```
+
+To remove it, delete the `~/.claude/skills/llm-3d-trace` folder. The detector creates no settings files elsewhere. Packages that uv downloaded stay in uv's own cache.
+
 ## Usage
 
 ### Through an agent
@@ -114,7 +167,79 @@ uv run --with rhino3dm --with zstandard python scripts/detect.py model.blend par
 | `--facts FILE` | Score a facts file made earlier, for example from an open Blender session |
 | `--timeout SEC` | Time limit for the Blender step (default 300) |
 
-The exit status is `0` when every file was processed and `2` when a file was missing or could not be read. It does not say whether anything was found.
+The exit status is `0` when every file got a report and `2` when at least one was missing or could not be read. It does not say whether anything was found. **It is also `0` when the verdict was withheld because the Blender step failed or `rhino3dm` was missing.** If you call the detector from another program, check `verdict.complete` in the JSON.
+
+### Checking many files at once
+
+```bash
+uv run --with rhino3dm --with zstandard python scripts/detect.py models/*.blend models/*.3dm --json > traces.json
+```
+
+List only the extensions that exist in the folder. This turns the result into a table:
+
+```bash
+python3 -c '
+import json
+print("file", "complete", "direct", "env", "scripted", "genmesh", "warnings", sep="\t")
+for t in json.load(open("traces.json")):
+    v = t["verdict"]
+    print(t["file"], v["complete"], v["direct"], v["env"], v["scripted_points"], v["genmesh"], len(v["warnings"]), sep="\t")'
+```
+
+This is the result for the test files:
+
+| file | complete | direct | env | scripted | genmesh | warnings |
+|---|---|---|---|---|---|---|
+| `generated_like.blend` | True | 0 | False | 0 | 2 | 0 |
+| `hand_like.blend` | True | 0 | False | 0 | 0 | 0 |
+| `mcp_env.blend` | True | 3 | True | 0 | 0 | 1 |
+| `script_key.blend` | True | 0 | False | 3 | 0 | 1 |
+| `scripted_scene.blend` | True | 0 | False | 15 | 0 | 0 |
+| `plain.3dm` | True | 0 | False | 0 | 0 | 0 |
+| `scripted.3dm` | True | 2 | False | 4 | 0 | 1 |
+
+If `complete` is `False`, a row of zeros means "verdict withheld", not "no traces found". Files that are missing or unreadable are not in the JSON. They only appear as error messages.
+
+### JSON output
+
+`--json` prints an array with one entry per file. The `<name>.trace.json` that `--out` writes has the same content for a single file.
+
+| Field | Contents |
+|---|---|
+| `file`, `kind` | The path that was checked, and the file type |
+| `coverage` | The checks that actually ran (byte search, Blender probe, session log search and so on) |
+| `notes` | Checks that could not run, and why |
+| `raw` | Result of the byte search: size, compression, and a count for each string. Absent with `--facts`. |
+| `sessions` | Only present when session logs were compared: the folders, the number of logs read, and the matching sessions |
+| `findings` | List of findings |
+| `verdict` | The verdict |
+
+One entry of `findings` looks like this (the text values are in Korean):
+
+```json
+{
+  "id": "blend.stock_primitives",
+  "tier": "scripted",
+  "strength": 2,
+  "title": "메시 10개 중 9개가 기본 도형의 점·면 개수 그대로다",
+  "evidence": [
+    "cube: Cube.001",
+    "cylinder: Cylinder, Cylinder.001, Cylinder.002, Cylinder.003 외 1개",
+    "uv_sphere: Sphere, Sphere.001, Sphere.002"
+  ],
+  "caveat": "기본 도형을 늘이고 옮겨 조립하는 것은 LLM 스크립트의 전형이지만, 사람이 형태를 잡는 초벌 작업도 같다."
+}
+```
+
+| Field of `verdict` | Contents |
+|---|---|
+| `headline` | The verdict lines of the report |
+| `session`, `direct`, `genmesh` | Strength (1–3) of the strongest finding in that group, or 0 |
+| `env` | `true` if there is an environment finding |
+| `scripted_points` | Total points of script evidence |
+| `complete` | `true` if the full check ran. `false` means the verdict is withheld. |
+| `warnings` | Titles of warnings, such as a stored API key |
+| `limits` | The sentences about limits at the end of the report |
 
 ### Checking a scene that is open in Blender
 
@@ -195,6 +320,92 @@ In English, the main lines say:
 
 Two more synthetic files show the other outcomes. With `https://github.com/mikedh/trimesh` as the generator and nodes named `world` and `geometry_0`, the verdict is only a *candidate* for a direct trace (names alone match) plus "written by a code library". With `Khronos glTF Blender I/O v4.3.47` and a node named `Chair`, the verdict is "no traces found", which says nothing about who made the chair.
 
+### More examples
+
+Click a title to open it. All of these are synthetic files. The reports are shortened and translated from the Korean output.
+
+<details>
+<summary><b>A scene saved while the MCP add-on was enabled</b> (<code>mcp_env.blend</code>)</summary>
+
+```text
+## Verdict
+
+- Direct trace present: the name or marker of a tool or generator is still in the file.
+- MCP environment trace: an MCP add-on was enabled at save time. This does not prove that an LLM made the content.
+- Warning: a value that looks like an API key is stored in the file as plain text
+
+## Direct traces
+
+- [strong] An asset was downloaded and inserted by the MCP add-on (MCP for Blender add-on, Poly Haven import)   blend.mcp_asset
+    - object 'rock_moss_set_01'
+
+## Environment
+
+- [strong] The MCP add-on was enabled at save time (MCP for Blender (ahujasid/blender-mcp) add-on)   blend.mcp_env
+    - scene 'Scene': blendermcp_server_running
+
+## Warnings
+
+- [strong] A value that looks like an API key is stored in the file as plain text   blend.secret_in_file
+    - scene 'Scene': blendermcp_hyper3d_api_key (22 characters, not shown)
+```
+
+The right conclusion: *"The MCP add-on was enabled when this file was saved, and the add-on downloaded `rock_moss_set_01` from Poly Haven. The file does not show whether an LLM made the rest of the scene. It contains an API key, so the owner should revoke that key and create a new one."*
+
+</details>
+
+<details>
+<summary><b>A Rhino file written by code</b> (<code>scripted.3dm</code>)</summary>
+
+```text
+## Verdict
+
+- Direct trace present: the name or marker of a tool or generator is still in the file.
+- Writer: a code library wrote this file, not a 3D application. How the shape was made is a separate question.
+- Moderate evidence of script generation: the file has traces that code-built scenes leave.
+- Warning: a value that looks like an API key is stored in the user text as plain text
+
+- [moderate] User text keys that generation pipelines often use   3dm.generation_keys
+    - prompt (8 places: objects 'Column_0', 'Column_1', 'Column_2' and 5 more)
+- [moderate] Written directly by the openNURBS library, not by Rhino   3dm.written_by_library
+- [moderate] Numbered names that look like a loop (1 group)   3dm.indexed_names
+    - Column_0 ... Column_7 (8 objects)
+- [weak] 9 of 9 objects have names   3dm.all_named
+- [weak] All bounding coordinates are round numbers (37 of 37)   3dm.round_coordinates
+```
+
+The right conclusion: *"Code wrote this file, not Rhino, and eight columns carry user text named `prompt`. The next step is to read those values."* Here "direct trace" comes from nothing more than the key name `prompt`, which a person could also have used. Look at which finding caused the verdict line before you repeat it.
+
+</details>
+
+<details>
+<summary><b>A file that matches an LLM session on this computer</b> (<code>--sessions</code>)</summary>
+
+This compares `scripted_scene.blend` with two logs that were made up for this example.
+
+```text
+Coverage: byte search, Blender probe (5.2.2 LTS), session log search (2 files)
+
+## Verdict
+
+- Linked to a session log: shortly before the save, an LLM session on this computer wrote code with the same names. Finding the save command in the log settles it.
+- Strong evidence of script generation: several different traces point to a scene built by code.
+
+## Session logs
+
+- [strong] An LLM session just before the save wrote code with this file's names (4 of 12 names, 0.5 hours before)   session.code_with_names
+    - Log: .../logs/recent.jsonl
+    - Lines: 2
+    - Tool calls: Bash x 1
+    - Matched names: Robot_Antenna, Robot_Body, Robot_Eye_L, Robot_Eye_R
+- [weak] An older LLM session wrote code with the same names (4 of 12 names)   session.code_with_names
+    - Log: .../logs/old.jsonl
+```
+
+What to do next: open line 2 of `recent.jsonl` and look for a command that saves `scripted_scene.blend`. If it is there, you can say that this session made the file. `old.jsonl` is ten days older and may belong to an earlier version, so it does not count as evidence.
+
+</details>
+
 ## How to read the result
 
 Each finding belongs to one group, and each group supports a different claim.
@@ -224,11 +435,40 @@ Each finding belongs to one group, and each group supports a different claim.
 
 **"Verdict withheld" is not "no traces found".** It appears when the full check could not run, for example because Blender or `rhino3dm` was missing. Fix the cause and run it again.
 
+### Verdict lines
+
+The verdict contains one or more of these lines. The report prints them in Korean.
+
+| Line starts with | Meaning | Condition |
+|---|---|---|
+| `세션 기록과 연결됨` | Linked to a session log | A session within 24 hours before the save matches. |
+| `세션 기록 후보` | Session log candidate | Only sessions older than 24 hours match. |
+| `직접 흔적 있음` | Direct trace present | There is a direct finding of moderate strength or more. This includes key names such as `prompt` or `seed`, which a person could also use. |
+| `직접 흔적 후보` | Direct trace candidate | There are only weak direct findings. The names may match by chance. |
+| `MCP 환경 흔적` | MCP environment trace | There is any environment finding. |
+| `저장 방식` | Writer | A code library wrote the file. |
+| `스크립트 생성 정황 강함`, `보통`, `약함` | Script evidence: strong, moderate, weak | The script points are 5 or more, 3–4, or 1–2. |
+| `생성형 메시 정황` | Generator-like mesh | A mesh meets all four [mesh rules](#generator-like-mesh-rules). |
+| `생성형 메시 정황 약함` | Generator-like mesh, weak | A mesh meets only three of the four, or meets the rules for `.3dm` or `.glb`. |
+| `판단 보류` | Verdict withheld | The full check did not run. Other lines can appear next to it if the byte search found something. |
+| `흔적을 찾지 못함` | No traces found | The full check ran and none of the above applies. |
+
+### Wording a conclusion
+
 Before drawing a conclusion, check these points:
 
 1. **Is the evidence about the main object?** An imported sculpt with scripted lights around it shows a scripted render setup, not a scripted sculpt.
 2. **Does the listed innocent explanation apply?** CAD users type exact coordinates all the time.
 3. **Is there a better source?** The original `.blend`, intermediate saves, a work log, or a conversation with the maker tells you more than any trace.
+
+| Result | Say this | Not this |
+|---|---|---|
+| Strong script evidence | There is strong evidence that code built this scene. The file does not show who wrote the code. | AI made it. |
+| Environment finding only | An MCP add-on was enabled when the file was saved. | It was made through MCP. |
+| Generator name in the metadata | The file carries Tripo's marker. | Tripo made the whole file. |
+| Generator-like mesh | The mesh looks like the output of a generator. Scans and remeshed sculpts look like this too. | A generator made it. |
+| No traces found | This check found no traces. | A person made it. |
+| Verdict withheld | The full check could not run, so there is no answer yet. | There are no traces. |
 
 ## What is checked
 
@@ -261,6 +501,7 @@ Code sent through the MCP add-on's `execute_blender_code` is **not** saved in th
 | User text keys, document strings, layers and materials used by known MCP servers | Some servers mark the document (see the next table) |
 | Common pipeline keys such as `prompt`, `seed`, `task_id` | Generation pipelines often store them, but people can too |
 | Application name in the file | Shows whether an application such as Rhino or a library such as `rhino3dm` wrote it |
+| Words such as Claude, ChatGPT or MCP in the document notes | May be a description someone wrote, so read the context |
 | Object names, numbered names, single save, round coordinates | Weak hints that objects were created by code |
 | Dense, even, textured triangle meshes | Must have been imported into a NURBS modeler; scans look the same |
 
@@ -285,6 +526,123 @@ This comes from reading the code. It has not been checked with files made throug
 
 These patterns come from public samples and source code: 5 Tripo, 15 Meshy, 7 Rodin, and 2 each for the rest. `trimesh` and `pygltflib` are also used by ordinary conversion scripts, so on their own they only count as "written by a library".
 
+Only the JSON part of a GLB is read. The detector knows the names and the number of triangles, materials and images, but it does not look at vertex positions or texture pixels.
+
+### Generator-like mesh rules
+
+Only meshes with 5,000 faces or more are considered. All thresholds are rough estimates.
+
+| Format | Conditions | Strength |
+|---|---|---|
+| `.blend` | ① at least 99% triangles<br>② at least 1.6 UV points per vertex (fragmented UVs)<br>③ has UVs, uses at most one material, and the file contains a square image of 1,024 px or more<br>④ coefficient of variation of edge length below 0.5 (even lengths) | Moderate if all four hold, weak if three do |
+| `.3dm` | At least 99% triangles, texture coordinates present, edge length variation below 0.5 | Weak if all hold |
+| `.glb`, `.gltf` | At most 2 meshes, at most 2 materials, at least 1 image | Weak if all hold. Not counted when a generator name was already found. |
+
+In a `.blend`, a mesh is not counted if an object using it has modifiers or vertex groups, or if the mesh has shape keys.
+
+### Generator names it knows
+
+These names are searched for in names, paths and metadata, ignoring case.
+
+| Kind | Names |
+|---|---|
+| Generation services and models | Tripo (including TripoSR and TripoSG), Meshy, Hyper3D Rodin, Hunyuan3D, TRELLIS, Luma Genie, Kaedim, Sloyd, CSM (`csm.ai`), 3DAIStudio, SudoAI |
+| Research models | Shap-E, Point-E, DreamFusion, DreamGaussian, InstantMesh, Stable Fast 3D (SF3D) |
+| Generic labels | `text-to-3d`, `image-to-3d`, `ai-generated`, `generated by ai` |
+
+If only Rodin (including Hyper3D) or TRELLIS matches, the finding is always weak, because the word may mean the sculptor or a garden trellis.
+
+### All finding IDs
+
+Every finding in a report ends with an ID. These tables list when each one appears. Click a format to open its table. Strength 1 is weak, 2 is moderate and 3 is strong.
+
+<details>
+<summary><b>Blender</b> (<code>blend.*</code>)</summary>
+
+| ID | Group | Strength | Condition |
+|---|---|---|---|
+| `blend.mcp_asset` | direct | 3 | A `polyhaven_*` or `polypizza_*` property exists |
+| `blend.mcp_temp_path` | direct | 3 | An image, library or text path contains `blendermcp_model_` or `hunyuan_glb_` |
+| `blend.generator_name` | direct | 1–2 | A name, path or property value contains a generator name; 1 if every match is also an ordinary word |
+| `blend.generator_name_set` | direct | 1–2 | All names of a combination used by one service are present (the file name counts too); 2 for Rodin's object and image names, otherwise 1 |
+| `blend.generation_keys` | direct | 2 | A property is named `prompt`, `negative_prompt`, `seed`, `task_id`, `job_id`, `request_id`, `generation_id`, `model_version`, `generated_by`, `generator`, `ai_model` or `llm`, or starts with `mcp` |
+| `blend.mcp_env` | env | 3 | A `blendermcp_*` property exists |
+| `blend.embedded_script` | scripted | 2–3 | A stored Python script contains code that creates objects; 3 if a string in it matches a name in the scene |
+| `blend.round_transforms` | scripted | 1–3 | At least 6 non-default location, rotation and scale values, 90% or more of them round: 2, or 3 with 20 or more values. 70–90% round: 1 |
+| `blend.node_overlap` | scripted | 2–3 | A node tree has 2 or more unframed nodes at (0, 0); 3 if there are two such trees or one has 3 or more |
+| `blend.typed_vertices` | scripted | 2–3 | A mesh with 8 or more vertices that is not a primitive has 95% or more round coordinates; 3 if there are three such meshes |
+| `blend.stock_primitives` | scripted | 1–2 | Of 3 or more meshes, 70% or more are unmodified primitives; 2 if there are 6 or more and 80% are |
+| `blend.indexed_names` | scripted | 1–2 | A run of 3 or more names such as `Leg_0`, `Leg_1`, `Leg_2`; 2 if a run has 6 or more, or there are two runs |
+| `blend.generated_mesh_shape` | genmesh | 1–2 | See [generator-like mesh rules](#generator-like-mesh-rules) |
+| `blend.script_style` | style | 1 | A script that creates objects shows two or more of: clearing the scene first, 3 or more step comments, 15% or more comment lines, 2 or more docstrings, a completion message, emoji |
+| `blend.node_round_layout` | style | 1 | A material or world node tree has 4 or more nodes, all at multiples of 10 |
+| `blend.all_named` | style | 1 | 5 or more objects and none has a default name |
+| `blend.dragged_transforms` | context | 1 | At least 6 values, and 30% or fewer are round |
+| `blend.hand_work` | context | 1 | There are armatures, weights, shape keys, multires, grease pencil, actions, or meshes with irregular coordinates |
+| `blend.cad_tessellation` | context | 1 | A mesh without UVs and with many long, thin triangles, as exported from CAD |
+| `blend.text_block` | context | 1 | A text block that does not create objects |
+| `blend.secret_in_file` | warning | 3 | A property with a credential-like name has a value |
+| `blend.secret_in_text` | warning | 3 | A value that looks like a key was hidden in a script or other text |
+
+"Round" means at most three decimals for location, scale and vertex coordinates, and at most two decimals in degrees for rotation. The startup camera and light are ignored while they are in their original place. The primitives it recognizes are cube, plane, circle, UV sphere, icosphere, cylinder, cone, torus, grid and monkey.
+
+</details>
+
+<details>
+<summary><b>Rhino</b> (<code>3dm.*</code>)</summary>
+
+| ID | Group | Strength | Condition |
+|---|---|---|---|
+| `3dm.mcp_user_text` | direct | 3 | A key starts with `ai:`, or `created_at` or `bbox` appears in a file that also has `short_id` |
+| `3dm.mcp_material` | direct | 2 | A material name starts with `AI_` |
+| `3dm.generation_keys` | direct | 2 | One of the key names listed for `blend.generation_keys`, or `created_at` or `bbox` without `short_id` |
+| `3dm.notes_mention` | direct | 2 | The document notes mention Claude, ChatGPT, `GPT-4`, OpenAI, Gemini, Copilot, Codex, LLM, MCP, `AI-generated`, `generated by` or `generated with` |
+| `3dm.generator_name` | direct | 1–2 | A name, the notes or user text contains a generator name |
+| `3dm.generator_name_set` | direct | 1–2 | All names of a combination used by one service are present |
+| `3dm.mcp_env` | env | 3 | There is a `short_id` key or an `MCP_Annotations` layer |
+| `3dm.written_by_library` | writer | 2 | The application name is empty and openNURBS wrote the file |
+| `3dm.indexed_names` | scripted | 1–2 | Same as `blend.indexed_names` |
+| `3dm.all_named` | scripted | 1 | 5 or more objects, 80% or more with names |
+| `3dm.single_save` | scripted | 1 | A file saved by an application has 8 or more objects but was saved only once (creation time equals last edit time) |
+| `3dm.generated_mesh_shape` | genmesh | 1 | See [generator-like mesh rules](#generator-like-mesh-rules) |
+| `3dm.round_coordinates` | style | 1 | 12 or more bounding coordinates, 95% or more of them round |
+| `3dm.saved_by_app` | context | 1 | Name of the program that saved the file |
+| `3dm.user_text_present` | context | 1 | There are user text keys, none of them known |
+| `3dm.unnamed` | context | 1 | 5 or more objects, 10% or fewer with names |
+| `3dm.hand_work` | context | 1 | There are dimensions, annotations or hatches, named views, groups, blocks, or template default layers |
+| `3dm.secret_in_file` | warning | 3 | User text with a credential-like name has a value |
+| `3dm.secret_in_text` | warning | 3 | A value that looks like a key was hidden in some text |
+
+</details>
+
+<details>
+<summary><b>GLB and glTF</b> (<code>glb.*</code>)</summary>
+
+| ID | Group | Strength | Condition |
+|---|---|---|---|
+| `glb.generator_name` | direct | 1–3 | A generator name in `asset.generator`: 3. Only in other names or `extras`: 2. Only names that are also ordinary words: 1 |
+| `glb.generator_name_set` | direct | 1–2 | Same as `blend.generator_name_set` |
+| `glb.written_by_library` | writer | 2 | `asset.generator` contains `trimesh` or `pygltflib` |
+| `glb.generated_mesh_shape` | genmesh | 1 | See [generator-like mesh rules](#generator-like-mesh-rules) |
+| `glb.writer` | context | 1 | Always present: the value of `asset.generator` and counts of meshes, triangles, materials and images |
+| `glb.secret_in_text` | warning | 3 | A value that looks like a key was hidden in some text |
+
+</details>
+
+<details>
+<summary><b>All files</b> (<code>raw.*</code>, <code>session.*</code>)</summary>
+
+| ID | Group | Strength | Condition |
+|---|---|---|---|
+| `raw.tripo3d.ai`, `raw.blendermcp_model`, `raw.hunyuan_glb`, `raw.ai_provenance`, `raw.ai_session` | direct | 2 | That string is in the file's bytes |
+| `raw.polyhaven_id`, `raw.polypizza_id` | direct | 2 | The same, but reported only when the full check did not run |
+| `raw.blendermcp`, `raw.MCP_Annotations` | env | 2 | The same, but reported only when the full check did not run |
+| `raw.import_bpy` | scripted | 2 | The same, but reported only when the full check did not run |
+| `raw.generator_name` | direct | 1 | A generator name is in the bytes; reported only when the full check did not run |
+| `session.code_with_names` | session | 1–3 | See [matching a file to your own LLM sessions](#matching-a-file-to-your-own-llm-sessions) |
+
+</details>
+
 ## Matching a file to your own LLM sessions
 
 If the file was made on your computer, `--sessions` is the most useful check. It is close to the only way to connect a file to an LLM rather than just to code.
@@ -295,7 +653,7 @@ uv run --with rhino3dm --with zstandard python scripts/detect.py model.blend --s
 
 It searches the logs of Claude Code (`~/.claude/projects`) and Codex (`~/.codex/sessions`, `~/.codex/archived_sessions`), both `.jsonl` and `.jsonl.zst`. A match counts only if all of these are true:
 
-- At least two distinctive names from the file appear. Short names and generic ones such as `Cube` or `Light` are ignored.
+- At least two distinctive names from the file appear. Names shorter than 5 characters and generic ones such as `Cube` or `Light` are ignored.
 - The names are inside a **tool call**, meaning code the agent wrote. Chat text and tool output do not count, so a session that only inspected the file is not matched.
 - The same call contains Blender, Rhino or CAD code.
 - The log entry has a timestamp earlier than the file's modification time.
@@ -310,13 +668,21 @@ The report gives the log path and line numbers. Open those lines and look for th
 
 The save time is the file's modification time. If copying or downloading changed it, run the check on the original. For a file you received from someone else, finding no match is expected.
 
+Good to know:
+
+- **Sessions are not compared if the full check did not run**, because the names come from that check. The report does not say so, so look for `세션 기록 검색` (session log search) in its `검사 범위` (coverage) line.
+- **If your logs are somewhere else**, name the folder, for example `--sessions ~/backup/claude-logs`. The default locations are then skipped.
+- **With `--facts` alone**, the modification time of the facts file is used as the save time. If you have the original, pass both: `detect.py model.blend --facts model.blend.facts.json --sessions`
+- **The report shows up to 3 sessions.** `sessions` in the JSON holds up to 10.
+- **The session that made the file may not rank first.** If it copied an earlier script and changed only a few lines, most names do not appear again in its log.
+
 ## Safety and privacy
 
 - **Your files are only read.** The input file is never modified. Output is written only to the folder you give with `--out`.
 - **Scripts inside a `.blend` are not run.** Blender starts with factory settings and with automatic script execution disabled.
 - **The detector sends nothing over the network.** `uv` does download the two Python packages. If you use the skill through an agent, the agent sees the report, and your agent's own data policy applies.
 - **Session logs are private conversations.** They are read only when you pass `--sessions`. The report contains log paths (which include your user name), line numbers, times, tool names and matched names, but no message text.
-- **Look at `--out` files before sharing them.** The facts file contains object names, file paths and the full text of scripts stored in the scene. Values that look like credentials are hidden first, as described below.
+- **Look at `--out` files before sharing them.** The facts file contains the path of the checked file (which may include your user name), names and paths of objects, materials and images, custom properties, document notes, and the full text of scripts stored in the scene (up to 200,000 characters each). With `--sessions`, the trace file also contains log paths. Values that look like credentials are hidden first, as described below.
 
 ### API keys in `.blend` files
 
@@ -339,6 +705,7 @@ Only the output is cleaned. The key is still in the original file. If a key was 
 - **Untidy coordinates do not prove hand work.** Scripts that use random numbers or trigonometry also produce them.
 - **Jittered copies are missed.** Meshes with identical connectivity and randomly shifted vertices are not detected as script output.
 - **STL, OBJ, FBX and STEP are not supported.** The script only searches their bytes and withholds the verdict. STL in particular keeps almost no information about its origin.
+- **Very large files are only partly measured.** In a `.blend`, triangle share, UVs and edge lengths are not measured for meshes with more than 2,000,000 faces, so they are never reported as generator-like. The report does not mention this, so check the face count of large meshes first. In a `.3dm`, only the first 20,000 objects are read in detail, and at most 40,000 faces are sampled per mesh. In a GLB, only the first 5,000 names are used.
 - **Rendered images are out of scope.** This checks 3D files, not pictures of them.
 - **Tools change.** The markers were checked on 21–22 December 2026 and may stop matching after updates.
 
@@ -380,11 +747,24 @@ Most new tools need only an entry in `scripts/markers.json`, with no code change
 | `generator_terms` | A service name to look for in names, paths and metadata |
 | `name_sets` | A combination of fixed names a service always exports |
 | `property_prefixes` | Blender properties written by an add-on |
+| `path_terms` | Names of temporary folders an add-on uses |
+| `suspicious_prop_keys` | Property names shared by many tools, such as `prompt` and `seed` |
 | `rhino_user_string_keys`, `rhino_doc_string_prefixes`, `rhino_layer_names`, `rhino_material_names` | Markers left by a Rhino MCP server |
 | `gltf_library_writers` | Libraries that write GLB files |
 | `raw_byte_markers` | Text to look for when the full check cannot run or cannot read it |
 
 Say how you confirmed the marker in the `verified` field, for example the source file or the number of samples. Set `ambiguous` to `true` for generator names that are also ordinary words. Then run the tests.
+
+For example, this adds the name of a new generation service to `generator_terms`. `NewTool` is made up. The `(?<![a-z])` and `(?![a-z])` around the name keep it from matching inside other words.
+
+```json
+{
+  "regex": "(?i)(?<![a-z])newtool(?![a-z])",
+  "tool": "NewTool",
+  "ambiguous": false,
+  "verified": "asset.generator in 3 public GLB samples (2027-01)"
+}
+```
 
 Files with a known origin would help most, especially hand-made figures, unmodified downloads from generator services, and `.3dm` files saved by Rhino. If you can share one, please open an issue. Remove API keys and personal information first.
 
@@ -414,7 +794,12 @@ It builds the test scenes again and takes the numbers from the JSON files that `
 | `rhino3dm이 없어 …` | Run it with `uv run --with rhino3dm …`, or install the package. |
 | `압축을 풀지 못해 …`, or session logs that could not be read | No zstd decompressor. Add `--with zstandard` or use Python 3.14 or later. |
 | `지원하지 않는 확장자다` | The file type is not supported, so only the bytes were searched. |
-| Exit status `2` | A file was missing or could not be read. Its name is in the message. |
+| Exit status `2` | A file was missing (`파일이 없다: …`) or could not be read (`읽지 못했다: …`). The message gives its name. A damaged GLB ends up here. |
+| Exit status `0` but `판단 보류` (verdict withheld) | This is expected. A file that Blender cannot open, such as a damaged `.blend`, still gets a report. See the `주의:` line or `notes` in the JSON. |
+| No session findings although you passed `--sessions` | If the `검사 범위` (coverage) line does not mention `세션 기록 검색`, the full check did not run. If it does, no log matched. |
+| `파일에 구별되는 이름이 없어 …` | The names are defaults such as `Cube`, or too short to compare with session logs. |
+| A different Blender runs than the one given with `--blender` | If there is no file at that path, the next candidate is used. Check the path. On macOS, give `Contents/MacOS/Blender` inside `Blender.app`, not the app itself. |
+| Results are missing from the `--out` folder | Files with the same name overwrote each other. Use separate folders. |
 
 If a result looks wrong, please [open an issue](https://github.com/jongsu-king/llm-3d-trace/issues) with the finding ID, such as `blend.round_transforms`, and how the file was really made. Remove API keys and personal information before you attach anything.
 
