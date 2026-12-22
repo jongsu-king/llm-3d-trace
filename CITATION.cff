@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "llm-3d-trace: looking for LLM, MCP, script and AI-generator traces in 3D files"
+abstract: "Agent skill and command-line tool that inspects Blender, Rhino and GLB/glTF files for traces of language models, MCP servers, scripts and text/image-to-3D generators, and reports graded evidence instead of a probability."
+type: software
+license: MIT
+repository-code: "https://github.com/jongsu-king/llm-3d-trace"
+url: "https://github.com/jongsu-king/llm-3d-trace"
+authors:
+  - family-names: Lim
+    given-names: Jongsu
+keywords:
+  - 3D model provenance
+  - AI-generated content
+  - large language models
+  - Model Context Protocol
+  - Blender
+  - Rhino
+  - glTF

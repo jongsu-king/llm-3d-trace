@@ -1,0 +1,31 @@
+{
+  "title": "llm-3d-trace: looking for LLM, MCP, script and AI-generator traces in 3D files",
+  "description": "<p>An agent skill and command-line tool that inspects Blender (.blend), Rhino (.3dm) and GLB/glTF files for traces of how they were made: by a large language model working through an MCP server, by a script, or by a text/image-to-3D generator. It looks for tool and generator markers, patterns left by code-built scenes and generator-like meshes, and can compare a file with the user's own local Claude Code and Codex session logs. Findings are grouped by what they can and cannot support, and no probability is given, because scripts written by people and by language models leave the same traces in a file. False-positive and detection rates are unknown: the tool has not been tested on hand-made figures, on real generator output or on files saved by Rhino. Reports and skill instructions are in Korean; documentation is in English and Korean.</p>",
+  "upload_type": "software",
+  "access_right": "open",
+  "license": "MIT",
+  "creators": [
+    {
+      "name": "Lim, Jongsu"
+    }
+  ],
+  "keywords": [
+    "3D model provenance",
+    "AI-generated content",
+    "large language models",
+    "Model Context Protocol",
+    "agent skill",
+    "Blender",
+    "Rhino",
+    "glTF",
+    "Python"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/jongsu-king/llm-3d-trace",
+      "relation": "isSupplementTo",
+      "resource_type": "software",
+      "scheme": "url"
+    }
+  ]
+}
