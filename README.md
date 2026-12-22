@@ -1,5 +1,7 @@
 # llm-3d-trace
 
+[English](README.en.md)
+
 Blender(`.blend`), Rhino(`.3dm`), GLB/glTF 파일에 LLM, MCP, 스크립트, AI 3D 생성기가 쓰인 흔적이 있는지 검사하는 에이전트 스킬이다. 에이전트가 `SKILL.md`를 읽고 `scripts/detect.py`를 실행한다.
 
 파일만으로 "LLM이 만들었다"를 증명할 수는 없다. LLM이 쓴 스크립트와 사람이 쓴 스크립트는 파일에 같은 흔적을 남긴다. 그래서 확률을 내지 않고 근거를 종류별로 나눠 보고한다.
@@ -64,7 +66,7 @@ uv run --with rhino3dm --with zstandard python scripts/detect.py model.blend par
 - 과제나 외주물의 부정행위를 이 결과만으로 단정하지 않는다.
 - 검사하는 파일은 읽기만 한다. `.blend` 안에 든 스크립트는 실행하지 않는다.
 - `--sessions`는 개인 대화 기록을 읽는다. 검사기는 네트워크로 아무것도 보내지 않는다.
-- MCP for Blender 애드온에 넣은 API 키는 `.blend`에 평문으로 남을 수 있다. 검사기는 키가 있다는 것만 알리고 값은 출력하지 않는다.
+- MCP for Blender 애드온에 넣은 API 키는 `.blend`에 평문으로 남을 수 있다. 검사기는 키가 있다는 것만 알리고 값은 출력하지 않는다. 다만 파일 안의 스크립트에 적힌 키는 찾지 못하고, 보고서는 객체를 만드는 스크립트의 앞 10줄을 그대로 인용한다. 보고서를 남에게 주기 전에 확인한다.
 
 ## 폴더
 
