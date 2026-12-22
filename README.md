@@ -61,7 +61,7 @@ The agent reads `SKILL.md`, runs `scripts/detect.py`, and explains the result. Y
 
 | Item | Result |
 |---|---|
-| Automated tests | 57 pass (Python 3.12 and 3.14, Blender 5.2.2, macOS) |
+| Automated tests | 60 pass (Python 3.12 and 3.14, Blender 5.2.2, macOS) |
 | 20 `.blend` files bundled with Blender 5.2.2 | 19 had no script evidence, 1 was rated weak. Most are brush and node files, so they are not a control group for figures or characters. |
 | Real `.blend` files known to be built by script | All rated strong. They came from one project, so they are not independent samples. |
 | Session matching | Checked on one real file. It ranked the session that made the file first. |
@@ -670,7 +670,7 @@ The save time is the file's modification time. If copying or downloading changed
 
 Good to know:
 
-- **Sessions are not compared if the full check did not run**, because the names come from that check. The report does not say so, so look for `세션 기록 검색` (session log search) in its `검사 범위` (coverage) line.
+- **Sessions are not compared if the full check did not run**, because the names come from that check. A `주의:` (caution) line near the top of the report then says that the logs were not compared.
 - **If your logs are somewhere else**, name the folder, for example `--sessions ~/backup/claude-logs`. The default locations are then skipped.
 - **With `--facts` alone**, the modification time of the facts file is used as the save time. If you have the original, pass both: `detect.py model.blend --facts model.blend.facts.json --sessions`
 - **The report shows up to 3 sessions.** `sessions` in the JSON holds up to 10.
@@ -705,7 +705,7 @@ Only the output is cleaned. The key is still in the original file. If a key was 
 - **Untidy coordinates do not prove hand work.** Scripts that use random numbers or trigonometry also produce them.
 - **Jittered copies are missed.** Meshes with identical connectivity and randomly shifted vertices are not detected as script output.
 - **STL, OBJ, FBX and STEP are not supported.** The script only searches their bytes and withholds the verdict. STL in particular keeps almost no information about its origin.
-- **Very large files are only partly measured.** In a `.blend`, triangle share, UVs and edge lengths are not measured for meshes with more than 2,000,000 faces, so they are never reported as generator-like. The report does not mention this, so check the face count of large meshes first. In a `.3dm`, only the first 20,000 objects are read in detail, and at most 40,000 faces are sampled per mesh. In a GLB, only the first 5,000 names are used.
+- **Very large files are only partly measured.** In a `.blend`, triangle share, UVs and edge lengths are not measured for meshes with more than 2,000,000 faces, so they are never reported as generator-like. A `주의:` (caution) line near the top of the report then gives their names and face counts. In a `.3dm`, only the first 20,000 objects are read in detail, and at most 40,000 faces are sampled per mesh. In a GLB, only the first 5,000 names are used.
 - **Rendered images are out of scope.** This checks 3D files, not pictures of them.
 - **Tools change.** The markers were checked on 21–22 December 2026 and may stop matching after updates.
 
@@ -796,7 +796,8 @@ It builds the test scenes again and takes the numbers from the JSON files that `
 | `지원하지 않는 확장자다` | The file type is not supported, so only the bytes were searched. |
 | Exit status `2` | A file was missing (`파일이 없다: …`) or could not be read (`읽지 못했다: …`). The message gives its name. A damaged GLB ends up here. |
 | Exit status `0` but `판단 보류` (verdict withheld) | This is expected. A file that Blender cannot open, such as a damaged `.blend`, still gets a report. See the `주의:` line or `notes` in the JSON. |
-| No session findings although you passed `--sessions` | If the `검사 범위` (coverage) line does not mention `세션 기록 검색`, the full check did not run. If it does, no log matched. |
+| No session findings although you passed `--sessions` | If a `주의:` line says `세션 기록을 대조하지 않았다` (session logs were not compared), the full check did not run. Otherwise, no log matched. |
+| `메시 …개는 면이 너무 많아 …` | The file has meshes with more than 2,000,000 faces. They were not checked for being generator-like. |
 | `파일에 구별되는 이름이 없어 …` | The names are defaults such as `Cube`, or too short to compare with session logs. |
 | A different Blender runs than the one given with `--blender` | If there is no file at that path, the next candidate is used. Check the path. On macOS, give `Contents/MacOS/Blender` inside `Blender.app`, not the app itself. |
 | Results are missing from the `--out` folder | Files with the same name overwrote each other. Use separate folders. |

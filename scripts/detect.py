@@ -246,6 +246,10 @@ def analyse(path, args, markers):
                 trace["notes"].append("Blender를 찾지 못해 바이트 검색만 했다. 변환값·노드·메시 검사는 빠졌다. --blender로 경로를 준다.")
         if facts is not None:
             findings += rules.score_blend(facts, markers)
+            big = rules.unmeasured_meshes(facts)
+            if big:
+                trace["notes"].append("메시 %d개는 면이 너무 많아 생성형 메시인지 검사하지 않았다: %s" % (
+                    len(big), rules._short(["%s (면 %s개)" % (m["name"], format(m["faces"], ",")) for m in big], 3)))
     elif kind == "3dm":
         if facts is None:
             try:
@@ -271,7 +275,9 @@ def analyse(path, args, markers):
             trace["notes"].append("압축을 풀지 못해 바이트 검색을 못 했다 (%s)." % raw["compression"])
         findings += rules.score_raw(raw, markers, probe_ran=facts is not None)
 
-    if args.sessions is not None and facts is not None:
+    if args.sessions is not None and facts is None:
+        trace["notes"].append("세션 기록을 대조하지 않았다. 대조할 이름을 본 검사에서 얻는데 본 검사를 하지 못했다. 일치하는 기록이 없다는 뜻이 아니다.")
+    elif args.sessions is not None:
         import session_link
         roots = args.sessions or session_link.default_roots()
         link = session_link.search(names_from_facts(facts), roots, file_path=path)

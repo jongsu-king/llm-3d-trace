@@ -222,6 +222,16 @@ def _iter_blend_props(facts):
         yield from emit(where, props)
 
 
+def unmeasured_meshes(facts):
+    """Meshes dense enough for the generator check that blend_probe did not measure.
+
+    Above MAX_FACES_FULL faces the probe stores the counts only, so the check
+    cannot fire. detect.py says so in the report instead of staying silent.
+    """
+    return [m for m in facts.get("meshes", [])
+            if m.get("users", 1) > 0 and m.get("faces", 0) >= 5000 and "tri_frac" not in m]
+
+
 def _script_features(body):
     lines = body.splitlines()
     code = [ln for ln in lines if ln.strip()]

@@ -432,6 +432,53 @@ class Sessions(unittest.TestCase):
         self.assertIn("note", link)
 
 
+class SkippedChecks(unittest.TestCase):
+    """A check that did not run is named in the report."""
+
+    def analyse(self, name, content, **over):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, name)
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(content)
+            args = argparse.Namespace(facts=None, no_blender=True, blender=None, timeout=300, sessions=None)
+            for key, value in over.items():
+                setattr(args, key, path if value == "SELF" else value)
+            return detect.analyse(path, args, MARKERS)
+
+    def notes(self, trace, word):
+        found = [n for n in trace["notes"] if word in n]
+        for note in found:
+            self.assertIn("주의: " + note, detect.render(trace))
+        return found
+
+    def test_sessions_not_compared_without_the_full_check(self):
+        for name in ("part.stl", "part.blend"):
+            trace = self.analyse(name, "solid part", sessions=[])
+            self.assertEqual(len(self.notes(trace, "대조하지 않았다")), 1, name)
+            self.assertNotIn("sessions", trace)
+        self.assertEqual(self.notes(self.analyse("part.stl", "solid part"), "대조하지 않았다"), [])  # not asked for
+
+    def test_sessions_compared_has_no_such_note(self):
+        facts = json.dumps(blend_facts(objects=[obj("Robot_Body")]))
+        with tempfile.TemporaryDirectory() as logs:
+            trace = self.analyse("f.json", facts, facts="SELF", sessions=[logs])
+        self.assertIn("sessions", trace)
+        self.assertEqual(self.notes(trace, "대조하지 않았다"), [])
+
+    def test_mesh_too_big_to_measure(self):
+        big = {"name": "Statue", "users": 1, "verts": 1200000, "edges": 3600000, "faces": 2400000}
+        small = dict(big, name="Rock", faces=6000, tri_frac=0.5)
+        unused = dict(big, name="Leftover", users=0)
+        trace = self.analyse("f.json", json.dumps(blend_facts(meshes=[big, small, unused])), facts="SELF")
+        found = self.notes(trace, "생성형 메시인지 검사하지 않았다")
+        self.assertEqual(len(found), 1)
+        self.assertIn("Statue (면 2,400,000개)", found[0])
+        self.assertNotIn("Rock", found[0])
+        self.assertNotIn("Leftover", found[0])
+        trace = self.analyse("f.json", json.dumps(blend_facts(meshes=[small])), facts="SELF")
+        self.assertEqual(self.notes(trace, "생성형 메시인지 검사하지 않았다"), [])
+
+
 class Files(unittest.TestCase):
     """End to end on real files."""
 
